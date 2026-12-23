@@ -3,3 +3,4 @@ site
 src/generated.js
 .env*
 .netlify
+.agents
