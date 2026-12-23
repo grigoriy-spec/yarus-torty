@@ -1,0 +1,19 @@
+{
+  "name": "yarus",
+  "version": "1.0.0",
+  "description": "Сайт вымышленной кондитерской «Ярус»: 3D-конструктор тортов",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs",
+    "start": "node build.mjs && node serve.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@tabler/icons-webfont": "^3.31.0",
+    "esbuild": "^0.24.0",
+    "opentype.js": "^1.3.4",
+    "subset-font": "^2.10.0",
+    "three": "^0.170.0"
+  },
+  "private": true
+}
