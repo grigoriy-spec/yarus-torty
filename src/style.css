@@ -93,3 +93,5 @@ details::details-content{height:0;overflow:clip;transition:height .3s cubic-bezi
 @media(max-width:370px){#ideaList{grid-template-columns:minmax(0,1fr)}#modes .ti,#luck .ti{display:none}#luck{font-size:14px;padding:0 10px;gap:5px;white-space:nowrap}#about dl{gap:24px 16px}.menu{font-size:15px}#list .card{flex-basis:100%;max-width:none}.pad{gap:4px}#shopui .pad{gap:4px}#tiers .card{padding:8px}}
 @media(prefers-reduced-motion:reduce){summary .ti,#ideaList img,details::details-content{transition:none!important}}
 .lost{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}.lost p{margin:0;font-size:18px}
+/* значок Netlify внизу справа не должен закрывать кнопки и подвал */
+body:has(#nl-badge-frame) main{padding-bottom:72px}body:has(#nl-badge-frame) .foot{margin-bottom:52px}
