@@ -40,7 +40,8 @@
 <div class="wrap foot"><a class="logo" href="#">Ярус</a><nav aria-label="Разделы внизу"><a href="#ideas">Торты</a><a href="#about">О нас</a><a href="#faq">Вопросы</a><a href="#tort">Собрать торт</a></nav><p>Учебный проект: кондитерская, адрес, телефон и почта вымышлены.</p></div></section>
 </div>
 <main hidden>
-<header><a class="logo" href="#" data-clear aria-label="Ярус, на главную">Ярус</a><div data-clear><button type="button" id="luck" class="ghost">{{arrows-shuffle}}Случайный торт</button><button type="button" id="again" class="ghost">{{refresh}}Сначала</button></div></header>
+<p id="live" class="sr" role="status"></p>
+<header><a class="logo" href="#" data-clear aria-label="Ярус, на главную">Ярус</a><div data-clear><button type="button" id="undo" class="ghost" disabled aria-label="Отменить последнее изменение" title="Отменить (Ctrl+Z)">{{arrow-back-up}}</button><button type="button" id="luck" class="ghost">{{arrows-shuffle}}Случайный торт</button><button type="button" id="again" class="ghost">{{refresh}}Сначала</button></div></header>
 <nav id="steps" aria-label="Шаги заказа" data-clear></nav>
 <h1 id="q" data-clear aria-live="polite">Когда праздник и какой бюджет?</h1>
 <section id="stage" tabindex="0" aria-label="Трёхмерный торт. Вращайте мышью, пальцем или стрелками">
@@ -48,19 +49,19 @@
 <p id="fail" hidden>Браузер не смог показать 3D. Включите аппаратное ускорение или откройте сайт в другом браузере. Собрать торт и увидеть цену можно и так.</p>
 </section>
 <div class="fact cost" data-clear><span>Цена сейчас</span><strong id="price"></strong><span id="kg"></span><p id="money"></p><button type="button" id="fit" class="ghost" hidden>{{wand}}Подобрать торт</button><p id="nofit" role="status"></p></div>
-<div class="side"><div class="fact" data-clear aria-live="polite"><span>Время приготовления</span><strong id="time"></strong><dl class="dates"><div><dt>Нужен вам</dt><dd id="need"></dd></div><div><dt>Будет готов у нас</dt><dd id="ready"></dd></div></dl><p id="term"></p></div>
+<div class="side"><div class="fact" data-clear><span>Время приготовления</span><strong id="time"></strong><dl class="dates"><div><dt>Нужен вам</dt><dd id="need"></dd></div><div><dt>Будет готов у нас</dt><dd id="ready"></dd></div></dl><p id="term"></p></div>
 <div class="look" data-clear><p id="hint">{{hand-move}}Потяните торт, чтобы осмотреть</p>
 <div class="pad" role="group" aria-label="Управление видом"><button type="button" data-turn="-.5,0" aria-label="Повернуть влево">{{arrow-left}}</button><button type="button" data-turn=".5,0" aria-label="Повернуть вправо">{{arrow-right}}</button><button type="button" data-turn="0,-.3" aria-label="Смотреть сверху">{{arrow-up}}</button><button type="button" data-turn="0,.3" aria-label="Смотреть снизу">{{arrow-down}}</button><button type="button" data-zoom=".2" aria-label="Приблизить">{{zoom-in}}</button><button type="button" data-zoom="-.2" aria-label="Отдалить">{{zoom-out}}</button><button type="button" id="view0" class="wide" aria-label="Вернуть вид">{{refresh}}<span>Вернуть вид</span></button></div></div></div>
 <div class="opts" data-clear>
-<div id="plan"><fieldset><legend>Бюджет</legend><div class="ends"><span>от <b id="loT"></b></span><span>до <b id="hiT"></b></span></div><div id="rail"><input id="lo" type="range" min="2000" max="33000" step="500" aria-label="Минимальная цена"><input id="hi" type="range" min="2000" max="33000" step="500" aria-label="Максимальная цена"></div><small id="span"></small></fieldset>
+<div id="plan"><fieldset><legend>Бюджет</legend><div class="ends"><span>от <b id="loT"></b></span><span>до <b id="hiT"></b></span></div><div id="rail" class="rail"><input id="lo" type="range" min="2000" max="33000" step="500" aria-label="Минимальная цена"><input id="hi" type="range" min="2000" max="33000" step="500" aria-label="Максимальная цена"></div><small id="span"></small></fieldset>
 <div class="pick"><label for="day">Дата праздника</label><input id="day" type="date" required></div><div class="pick"><label for="hour">Время</label><select id="hour"><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option></select></div></div>
-<div id="size"><label for="g" id="gl"></label><input id="g" type="range" min="4" max="60" step="2"><div id="tiers"></div></div>
+<div id="size"><label for="g" id="gl"></label><div id="grail" class="rail" style="--a:-1"><input id="g" type="range" min="4" max="60" step="2"></div><div id="tiers"></div></div>
 <div id="list" hidden></div>
 <div id="word" hidden><label for="t">Табличка на торте, до 18 символов</label><input id="t" type="text" maxlength="18" placeholder="Без надписи" autocomplete="off"></div>
 </div>
 <footer data-clear><button type="button" id="back" class="ghost">{{arrow-left}}Назад</button><small>Вымышленная кондитерская, цены и сроки для примера</small><button type="button" id="next"><span id="nextT"></span>{{arrow-right}}</button></footer>
 </main>
-<dialog id="dlg" aria-labelledby="h2"><button type="button" id="close" aria-label="Закрыть">{{x}}</button><h2 id="h2" tabindex="-1"></h2><dl id="sum"></dl><p class="tot"><span>Итого</span><strong id="total"></strong></p><button type="button" id="ok">{{check}}Подтвердить</button><button type="button" id="redo" hidden>{{calendar-event}}Изменить дату</button><button type="button" id="share">{{link}}<span id="shareT">Скопировать ссылку на торт</span></button><input id="link" readonly hidden aria-label="Ссылка на торт"><p id="note" role="status"></p><canvas id="boom" hidden aria-hidden="true"></canvas></dialog>
+<dialog id="dlg" aria-labelledby="h2"><div class="bar"><i class="grip"></i><h2 id="h2" tabindex="-1"></h2><button type="button" id="close" aria-label="Закрыть">{{x}}</button></div><dl id="sum"></dl><p class="tot"><span>Итого</span><strong id="total"></strong></p><button type="button" id="ok">{{check}}Подтвердить заказ</button><button type="button" id="redo" hidden>{{calendar-event}}Изменить дату</button><button type="button" id="share">{{link}}<span id="shareT">Скопировать ссылку на торт</span></button><input id="link" readonly hidden aria-label="Ссылка на торт"><p id="note" role="status"></p><canvas id="boom" hidden aria-hidden="true"></canvas></dialog>
 <script src="app.js"></script>
 </body>
 </html>

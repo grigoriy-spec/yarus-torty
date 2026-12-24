@@ -1,9 +1,8 @@
 // 3D-торт: собирается из деталей, сделанных в Blender
 import * as THREE from 'three';
-import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {by, SP, FL, CO} from './data.js';
-import {spring, near, quality, weak} from './motion.js';
+import {spring, near, quality, weak, orbit, soft} from './motion.js';
 import {load, plain, fit as size3} from './models.js';
 
 const TAU = Math.PI * 2, CUT = .3, HALF = .56;       // центр и половина угла разреза
@@ -38,9 +37,7 @@ export function createCake(host, onTouch) {
   const low = new THREE.DirectionalLight('#ffd9e4', .45); low.position.set(1, -6, 4);   // чтобы снизу не было темно
   scene.add(sun, rim, low);
 
-  const controls = new OrbitControls(camera, el);
-  Object.assign(controls, {enableDamping: true, enablePan: false, minPolarAngle: .08, maxPolarAngle: 2, rotateSpeed: .9});
-  let auto = !calm.matches && !weak, dragging = false;
+  let auto = !calm.matches && !weak;
 
   const crumb = crumbs(), std = (color, o = {}) => new (o.clearcoat && !weak ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({color, roughness: .55, ...(weak ? {...o, clearcoat: undefined, clearcoatRoughness: undefined} : o)});
   const M = {
@@ -125,34 +122,27 @@ export function createCake(host, onTouch) {
   function resize() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fit(); if (shown) paint(); }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
 
-  const sph = new THREE.Spherical(1, 1.28, .12); camera.position.setFromSpherical(sph).multiplyScalar(12);
-  const stop = () => { goal = null; auto = false; dragging = true; onTouch(); };
-  controls.addEventListener('start', stop); controls.addEventListener('end', () => { dragging = false; }); controls.addEventListener('change', () => { dirty = true; });
+  const sph = new THREE.Spherical(1, 1.28, .12), ZL = .75, ZH = 2.2; let rawZoom = 1;
+  const O = orbit(el, {theta: .12, phi: 1.28, lo: .08, hi: 2, speed: .9, on: () => true, still: () => calm.matches, move() { dirty = true; }, start() { goal = null; auto = false; onTouch(); },
+    pinch(k) { rawZoom *= k; zoom = soft(rawZoom, ZL, ZH, 1); auto = false; dirty = true; }, pinchEnd() { rawZoom = zoom = Math.max(ZL, Math.min(ZH, zoom)); dirty = true; }});
   el.addEventListener('wheel', e => { if (document.documentElement.scrollHeight <= innerHeight + 2 || e.ctrlKey) { e.preventDefault(); api.zoom(e.deltaY > 0 ? -.08 : .08); } }, {passive: false});
-  controls.enableZoom = false;
-  // щипок двумя пальцами
-  const fingers = new Map(); let pinch = 0;
-  const span = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  el.addEventListener('pointerdown', e => { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) pinch = span(); });
-  addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2 && pinch) { const d = span(); api.zoom((d - pinch) / 260); pinch = d; } });
-  for (const x of ['pointerup', 'pointercancel']) addEventListener(x, e => { fingers.delete(e.pointerId); pinch = 0; });
 
-  let shown = 0, last = performance.now(), seen = true, vT = 0, vP = 0, vD = 0, vY = 0, vS = 0, scale = 1;
+  let shown = 0, last = performance.now(), seen = true, vD = 0, vY = 0, vS = 0, scale = 1;
   const Q = quality(renderer);
   const io = new IntersectionObserver(l => { const on = l[l.length - 1].isIntersecting; if (on && !seen) { last = performance.now(); requestAnimationFrame(frame); } seen = on; }); io.observe(host);   // вне экрана не рисуем
-  function paint() { sph.radius = shown; camera.position.setFromSpherical(sph); camera.lookAt(0, 0, 0); renderer.render(scene, camera); dirty = false; }
+  function paint() { sph.set(shown, O.phi, O.theta); camera.position.setFromSpherical(sph); camera.lookAt(0, 0, 0); renderer.render(scene, camera); dirty = false; }
   function frame(now) {
     if (!seen) return; requestAnimationFrame(frame);
     if (!K) { last = now; return; }                                  // модель ещё загружается
-    if (auto && !goal && !dragging && now - last < 7) return;          // медленному вращению хватает 120 кадров
+    if (auto && !goal && !O.held && now - last < 7) return;          // медленному вращению хватает 120 кадров
     const gap = (now - last) / 1000, dt = Math.min(.1, gap), still = calm.matches; last = now;
-    controls.dampingFactor = 1 - Math.exp(-dt * 9); controls.update(dt); sph.setFromVector3(camera.position);
-    if (goal) {
-      const to = sph.theta + near(goal.theta - sph.theta);
-      if (still) { sph.theta = to; sph.phi = goal.phi; goal = null; } else { [sph.theta, vT] = spring(sph.theta, vT, to, 5.5, dt); [sph.phi, vP] = spring(sph.phi, vP, goal.phi, 5.5, dt); if (Math.abs(to - sph.theta) + Math.abs(goal.phi - sph.phi) < .0008 && Math.abs(vT) < .004) goal = null; }
+    if (O.held) {}                                                     // пока торт в руке, его ведёт только рука
+    else if (goal) {
+      const to = O.theta + near(goal.theta - O.theta);
+      if (still) { O.theta = to; O.phi = goal.phi; O.vt = O.vp = 0; goal = null; } else { [O.theta, O.vt] = spring(O.theta, O.vt, to, 5.5, dt); [O.phi, O.vp] = spring(O.phi, O.vp, goal.phi, 5.5, dt); if (Math.abs(to - O.theta) + Math.abs(goal.phi - O.phi) < .0008 && Math.abs(O.vt) < .004) goal = null; }
       dirty = true;
-    } else { vT += ((auto && !dragging && !Q.slow ? -.115 : 0) - vT) * (1 - Math.exp(-dt * (dragging ? 30 : 2))); vP = 0; if (Math.abs(vT) > .001) { sph.theta += vT * dt; dirty = true; } else vT = 0; }
-    const want = dist / zoom; if (!shown || still) { if (shown !== want) dirty = true; shown = want; vD = 0; } else if (Math.abs(want - shown) > .002 || Math.abs(vD) > .002) { [shown, vD] = spring(shown, vD, want, 7, dt); dirty = true; }
+    } else if (O.glide(dt, auto && !Q.slow ? -.115 : 0)) dirty = true;
+    const want = dist / zoom; if (!shown || still) { if (shown !== want) dirty = true; shown = want; vD = 0; } else if (Math.abs(want - shown) > .002 || Math.abs(vD) > .002) { [shown, vD] = spring(shown, vD, want, O.pinching ? 40 : 7, dt); dirty = true; }
     const y = -(size.top - .86) / 2; if (still || weak || offY === null) { if (offY !== y) { offY = y; sun.shadow.needsUpdate = dirty = true; } } else if (Math.abs(y - offY) + Math.abs(vY) > .001) { [offY, vY] = spring(offY, vY, y, 8, dt); sun.shadow.needsUpdate = dirty = true; }
     if (Math.abs(scale - 1) + Math.abs(vS) > .0005) { [scale, vS] = spring(scale, vS, 1, 11, dt); sun.shadow.needsUpdate = dirty = true; } else scale = 1;
     cake.position.y = offY; cake.scale.setScalar(scale);
@@ -166,15 +156,15 @@ export function createCake(host, onTouch) {
 
   const api = {
     ready,
-    photo(w, h) { renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fit(); goal = null; vT = 0; offY = -(size.top - .86) / 2; cake.position.y = offY; cake.scale.setScalar(1); shown = dist; sph.set(dist, 1.26, .25); sun.shadow.needsUpdate = true; paint(); return el.toDataURL('image/webp', .9); },   // снимки для главной, см. photos.mjs
+    photo(w, h) { renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fit(); goal = null; O.vt = O.vp = 0; offY = -(size.top - .86) / 2; cake.position.y = offY; cake.scale.setScalar(1); shown = dist; O.phi = 1.26; O.theta = .25; sun.shadow.needsUpdate = true; paint(); return el.toDataURL('image/webp', .9); },   // снимки для главной, см. photos.mjs
     bench(n = 40) { const g = renderer.getContext(), p = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); } return (performance.now() - t) / n; },   // мс на кадр
     build,
     look(theta, phi) { auto = false; goal = {theta, phi}; },
-    turn(dx, dy) { const c = goal || new THREE.Spherical().setFromVector3(camera.position); goal = {theta: c.theta + dx, phi: Math.max(.1, Math.min(2, c.phi + dy))}; auto = false; onTouch(); },
-    zoom(d) { zoom = Math.max(.75, Math.min(2.2, zoom + d)); dirty = true; },
-    show() { zoom = 1; goal = {theta: .12, phi: 1.22}; auto = !calm.matches && !weak; },
-    reset() { zoom = 1; goal = {theta: .12, phi: 1.28}; },
-    angle: () => { const c = new THREE.Spherical().setFromVector3(camera.position); return [c.theta, c.phi]; }
+    turn(dx, dy) { const c = goal || O; goal = {theta: c.theta + dx, phi: Math.max(.1, Math.min(2, c.phi + dy))}; auto = false; onTouch(); },
+    zoom(d) { rawZoom = zoom = Math.max(ZL, Math.min(ZH, zoom + d)); dirty = true; },
+    show() { rawZoom = zoom = 1; goal = {theta: .12, phi: 1.22}; auto = !calm.matches && !weak; },
+    reset() { rawZoom = zoom = 1; goal = {theta: .12, phi: 1.28}; },
+    angle: () => [O.theta, O.phi]
   };
   return api;
 }

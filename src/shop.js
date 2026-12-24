@@ -1,11 +1,10 @@
 // 3D-здание кондитерской: модель из Blender, а свет, надписи, часы и камера живут здесь
 import * as THREE from 'three';
-import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {TI} from './generated.js';
 import {rnd} from './cake.js';
 import {load} from './models.js';
-import {spring, smooth, near, quality, weak} from './motion.js';
+import {spring, smooth, near, quality, weak, orbit, soft} from './motion.js';
 import {SP, FL, rub} from './data.js';
 
 const TAU = Math.PI * 2, calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -83,17 +82,18 @@ export async function createShop(host, onReady) {
 
   // ---------- камера и управление ----------
   // walk: 0 — снаружи, 1 — внутри; up: 0 — здание собрано, 1 — крыша и фасад сняты
-  const controls = new OrbitControls(camera, el); Object.assign(controls, {enableDamping: true, enablePan: false, enableZoom: false, minPolarAngle: .45, maxPolarAngle: 1.62, rotateSpeed: .8});
-  const HOME = {theta: -.42, phi: 1.36}, OPEN = {theta: -.3, phi: 1.02}, sph = new THREE.Spherical(1, HOME.phi, HOME.theta - (calm.matches ? 0 : 1)); camera.position.setFromSpherical(sph).multiplyScalar(20);
+  const HOME = {theta: -.42, phi: 1.36}, OPEN = {theta: -.3, phi: 1.02}, sph = new THREE.Spherical();
   const V = (x, y, z) => new THREE.Vector3(x, y + G0, z), SPOTS = [[V(1.75, 1.65, 1.15), V(-.9, 1.12, -1.3)], [V(-.25, 1.62, .78), V(-.3, 1.0, -1)], [V(1.65, 1.62, -1.2), V(-2.4, 1.15, -1.1)], [V(-2.72, 1.62, 1.22), V(.2, .85, -.9)]].map(([p, t]) => { const d = t.clone().sub(p).normalize(); return {p, yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y)}; });
   const gate = new THREE.Spherical().setFromVector3(V(2.1, 1.65, 6.3)), door0 = V(2.1, 1.5, 2.3), P = new THREE.Vector3(), L = new THREE.Vector3(), eye = {p: SPOTS[0].p.clone(), v: new THREE.Vector3(), yaw: SPOTS[0].yaw, pitch: SPOTS[0].pitch, vy: 0, vp: 0, ty: SPOTS[0].yaw, tp: SPOTS[0].pitch, to: SPOTS[0].p};
-  let mode = 'out', walk = 0, up = 0, open = 0, vo = 0, goal = {...HOME}, vT = 0, vP = 0, vD = 0, vZ = 0, zoom = 1, near1 = 1, dist = 20, shown = 0, dirty = true, seen = false, last = 0, w0 = 1, turning = false;
+  let mode = 'out', walk = 0, up = 0, open = 0, vo = 0, goal = {...HOME}, vD = 0, vZ = 0, zoom = 1, near1 = 1, dist = 20, shown = 0, dirty = true, seen = false, last = 0, w0 = 1, turning = false;
   const lens = (f, a) => { camera.fov = f; camera.aspect = a; camera.updateProjectionMatrix(); };
-  controls.addEventListener('start', () => { goal = null; vT = vP = 0; }); controls.addEventListener('change', () => { dirty = true; });
+  let rawZoom = 1; const ZL = () => mode === 'in' ? .9 : .8, ZH = () => mode === 'in' ? 1.8 : 2.4;
+  const O = orbit(el, {theta: HOME.theta - (calm.matches ? 0 : 1), phi: HOME.phi, lo: .45, hi: 1.62, speed: .8, on: () => walk === 0, still: () => calm.matches, move() { dirty = true; }, start() { goal = null; },
+    pinch(k) { grab = null; rawZoom *= k; zoom = soft(rawZoom, ZL(), ZH(), 1); dirty = true; }, pinchEnd() { rawZoom = zoom = Math.max(ZL(), Math.min(ZH(), zoom)); dirty = true; }});
   function resize() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w * 1.08, h, false); w0 = w * 1.08 / h; const t = Math.tan(15 * Math.PI / 180); dist = Math.max(4.1 / t, 5.75 / t / (w / h)) + 2.6; if (!shown) shown = dist; paint(); }
   function paint() {
     const out = 30, a = smooth(walk / .6), b = smooth((walk - .42) / .58);
-    if (walk === 0) { sph.radius = shown; camera.position.setFromSpherical(sph); L.set(0, 0, 0); }
+    sph.set(shown, O.phi, O.theta); if (walk === 0) { camera.position.setFromSpherical(sph); L.set(0, 0, 0); }
     else {                                                     // подлёт к двери по дуге, затем прямо в зал
       const g = gate; P.setFromSphericalCoords(shown + (g.radius - shown) * a, sph.phi + (g.phi - sph.phi) * a, sph.theta + near(g.theta - sph.theta) * a); camera.position.copy(P.lerp(eye.p, b));
       const c = Math.cos(eye.pitch) * 3; L.set(0, 0, 0).lerp(door0, a).lerp(P.set(eye.p.x - Math.sin(eye.yaw) * c, eye.p.y + Math.sin(eye.pitch) * 3, eye.p.z - Math.cos(eye.yaw) * c), b);
@@ -105,27 +105,27 @@ export async function createShop(host, onReady) {
     // крыша с фасадом и проход внутрь: каждое движение можно развернуть на полпути
     const wantUp = mode === 'open' && walk === 0 ? 1 : 0, wantIn = mode === 'in' && up < .3 ? 1 : 0;
     if (up !== wantUp) { up = still ? wantUp : up < wantUp ? Math.min(1, up + dt / 1.7) : Math.max(0, up - dt / 1.5); lid.position.y = smooth(up) * 9; lid.visible = up < 1; host.classList.toggle('lift', up > 0 && up < 1); renderer.shadowMap.needsUpdate = dirty = true; }
-    if (walk !== wantIn && (wantIn || open > .75 || walk < .9 || still)) { walk = still ? wantIn : walk < wantIn ? Math.min(1, walk + dt / 3.6) : Math.max(0, walk - dt / 3); dirty = true; if (walk === 1) { Object.assign(sph, HOME); goal = null; vT = vP = 0; } }
+    if (walk !== wantIn && (wantIn || open > .75 || walk < .9 || still)) { walk = still ? wantIn : walk < wantIn ? Math.min(1, walk + dt / 3.6) : Math.max(0, walk - dt / 3); dirty = true; if (walk === 1) { Object.assign(O, HOME); goal = null; O.vt = O.vp = 0; } }
     const wide = wantIn ? (walk > .12 && walk < 1 ? 1 : 0) : walk > .3 ? 1 : 0; if (Math.abs(open - wide) + Math.abs(vo) > .001) { if (still) open = wide; else [open, vo] = spring(open, vo, wide, 5, dt); leaf.rotation.y = -1.45 * open; dirty = true; }
-    controls.enabled = walk === 0;
     if (walk === 0) {
-      controls.dampingFactor = 1 - Math.exp(-dt * 9); controls.update(dt); sph.setFromVector3(camera.position);
-      if (goal) { const to = sph.theta + near(goal.theta - sph.theta); if (still) { sph.theta = to; sph.phi = goal.phi; goal = null; } else { const w = turning ? 5.5 : 2.2; [sph.theta, vT] = spring(sph.theta, vT, to, w, dt); [sph.phi, vP] = spring(sph.phi, vP, goal.phi, w, dt); if (Math.abs(to - sph.theta) + Math.abs(goal.phi - sph.phi) < .0008 && Math.abs(vT) < .004) goal = null; } dirty = true; }
-      const want = dist / zoom * (mode === 'open' ? 1.06 : 1); if (Math.abs(want - shown) + Math.abs(vD) > .003) { if (still) shown = want; else [shown, vD] = spring(shown, vD, want, 6, dt); dirty = true; }
+      if (O.held) {}
+      else if (goal) { const to = O.theta + near(goal.theta - O.theta); if (still) { O.theta = to; O.phi = goal.phi; O.vt = O.vp = 0; goal = null; } else { const w = turning ? 5.5 : 2.2; [O.theta, O.vt] = spring(O.theta, O.vt, to, w, dt); [O.phi, O.vp] = spring(O.phi, O.vp, goal.phi, w, dt); if (Math.abs(to - O.theta) + Math.abs(goal.phi - O.phi) < .0008 && Math.abs(O.vt) < .004) goal = null; } dirty = true; }
+      else if (O.glide(dt)) dirty = true;
+      const want = dist / zoom * (mode === 'open' ? 1.06 : 1); if (Math.abs(want - shown) + Math.abs(vD) > .003) { if (still) shown = want; else [shown, vD] = spring(shown, vD, want, O.pinching ? 40 : 6, dt); dirty = true; }
     } else {
-      const e = eye; if (Math.abs(near(e.ty - e.yaw)) + Math.abs(e.tp - e.pitch) + Math.abs(e.vy) + Math.abs(e.vp) > .0004) { const w = grab ? 22 : 7; [e.yaw, e.vy] = spring(e.yaw, e.vy, e.ty, w, dt); [e.pitch, e.vp] = spring(e.pitch, e.vp, e.tp, w, dt); dirty = true; }
+      const e = eye; if (Math.abs(near(e.ty - e.yaw)) + Math.abs(e.tp - e.pitch) + Math.abs(e.vy) + Math.abs(e.vp) > .0004) { const w = grab ? 60 : 7; [e.yaw, e.vy] = spring(e.yaw, e.vy, e.ty, w, dt); [e.pitch, e.vp] = spring(e.pitch, e.vp, e.tp, w, dt); dirty = true; }
       if (e.p.distanceTo(e.to) + e.v.length() > .001) { for (const k of 'xyz') [e.p[k], e.v[k]] = still ? [e.to[k], 0] : spring(e.p[k], e.v[k], e.to[k], 2.6, dt); dirty = true; }
-      const z = Math.min(1.8, zoom); if (Math.abs(near1 - z) + Math.abs(vZ) > .001) { [near1, vZ] = spring(near1, vZ, z, 7, dt); dirty = true; }
+      const z = Math.min(1.8, zoom); if (Math.abs(near1 - z) + Math.abs(vZ) > .001) { [near1, vZ] = spring(near1, vZ, z, O.pinching ? 40 : 7, dt); dirty = true; }
     }
     if (!dirty) { if (Q.rest()) paint(); return; }
     Q.move(gap); paint();
   }
   // внутри тянем сам зал: он едет за пальцем
   let grab = null; const tilt = v => Math.max(-.75, Math.min(.6, v));
-  el.addEventListener('pointerdown', e => { if (walk < 1 || e.button) return; grab = {id: e.pointerId, x: e.clientX, y: e.clientY, vx: 0, vy: 0, t: e.timeStamp}; el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const k = camera.fov / 64 * .0042, dx = (e.clientX - grab.x) * k, dy = (e.clientY - grab.y) * k, t = Math.max(1, e.timeStamp - grab.t); eye.ty += dx; eye.tp = tilt(eye.tp + dy); Object.assign(grab, {x: e.clientX, y: e.clientY, vx: grab.vx * .6 + dx / t * .4, vy: grab.vy * .6 + dy / t * .4, t: e.timeStamp}); });
-  for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { if (!grab || e.pointerId !== grab.id) return; if (e.timeStamp - grab.t < 60) { const f = v => Math.max(-.35, Math.min(.35, v * 130)); eye.ty += f(grab.vx); eye.tp = tilt(eye.tp + f(grab.vy)); } grab = null; });
-  const stand = i => { const s = SPOTS[i]; eye.to = s.p; eye.ty = eye.yaw + near(s.yaw - eye.yaw); eye.tp = s.pitch; zoom = 1; dirty = true; };
+  el.addEventListener('pointerdown', e => { if (walk < 1 || e.button || O.pinching) return; grab = {id: e.pointerId, raw: eye.tp, x: e.clientX, y: e.clientY, vx: 0, vy: 0, t: e.timeStamp}; });
+  el.addEventListener('pointermove', e => { if (!grab || e.pointerId !== grab.id) return; const k = camera.fov / 64 * .0042, dx = (e.clientX - grab.x) * k, dy = (e.clientY - grab.y) * k, t = Math.max(1, e.timeStamp - grab.t); eye.ty += dx; grab.raw += dy; eye.tp = soft(grab.raw, -.75, .6, .6); Object.assign(grab, {x: e.clientX, y: e.clientY, vx: grab.vx * .6 + dx / t * .4, vy: grab.vy * .6 + dy / t * .4, t: e.timeStamp}); });
+  for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { if (!grab || e.pointerId !== grab.id) return; if (e.timeStamp - grab.t < 60) { const f = v => Math.max(-.35, Math.min(.35, v * 130)); eye.ty += f(grab.vx); eye.tp += f(grab.vy); } eye.tp = tilt(eye.tp); grab = null; });
+  const stand = i => { const s = SPOTS[i]; eye.to = s.p; eye.ty = eye.yaw + near(s.yaw - eye.yaw); eye.tp = s.pitch; rawZoom = zoom = 1; dirty = true; };
 
   // шейдеры и текстуры готовим заранее, чтобы первый кадр не дёргал страницу
   try { await renderer.compileAsync(scene, camera); } catch {}
@@ -136,10 +136,10 @@ export async function createShop(host, onReady) {
   return {
     bench(n = 40) { const g = renderer.getContext(), p = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); } return (performance.now() - t) / n; },   // мс на кадр
     info: () => ({...renderer.info.render}), state: () => ({mode, walk, up, open, ratio: Q.ratio, slow: Q.slow}),
-    mode(m) { if (m === mode) return; if (m === 'in' && walk === 0) { const s = SPOTS[0]; eye.p.copy(s.p); eye.to = s.p; eye.v.set(0, 0, 0); eye.yaw = eye.ty = s.yaw; eye.pitch = eye.tp = s.pitch; eye.vy = eye.vp = 0; near1 = 1; } mode = m; zoom = 1; turning = false; if (m !== 'in') goal = {...(m === 'open' ? OPEN : HOME)}; dirty = true; },
+    mode(m) { if (m === mode) return; if (m === 'in' && walk === 0) { const s = SPOTS[0]; eye.p.copy(s.p); eye.to = s.p; eye.v.set(0, 0, 0); eye.yaw = eye.ty = s.yaw; eye.pitch = eye.tp = s.pitch; eye.vy = eye.vp = 0; near1 = 1; } mode = m; rawZoom = zoom = 1; turning = false; if (m !== 'in') goal = {...(m === 'open' ? OPEN : HOME)}; dirty = true; },
     spot: stand,
-    turn(dx, dy) { if (mode === 'in') { eye.ty -= dx; eye.tp = tilt(eye.tp - dy); return; } const c = goal && turning ? goal : new THREE.Spherical().setFromVector3(camera.position); turning = true; goal = {theta: c.theta + dx, phi: Math.max(.45, Math.min(1.62, c.phi + dy))}; },
-    zoom(d) { zoom = Math.max(mode === 'in' ? .9 : .8, Math.min(2.4, zoom + d)); dirty = true; }, reset() { if (mode === 'in') return stand(SPOTS.findIndex(s => s.p === eye.to)); zoom = 1; turning = true; goal = {...(mode === 'open' ? OPEN : HOME)}; dirty = true; },
-    angle: () => { const c = new THREE.Spherical().setFromVector3(camera.position); return [c.theta, c.phi]; }
+    turn(dx, dy) { if (mode === 'in') { eye.ty -= dx; eye.tp = tilt(eye.tp - dy); return; } const c = goal && turning ? goal : O; turning = true; goal = {theta: c.theta + dx, phi: Math.max(.45, Math.min(1.62, c.phi + dy))}; },
+    zoom(d) { rawZoom = zoom = Math.max(ZL(), Math.min(ZH(), zoom + d)); dirty = true; }, reset() { if (mode === 'in') return stand(SPOTS.findIndex(s => s.p === eye.to)); rawZoom = zoom = 1; turning = true; goal = {...(mode === 'open' ? OPEN : HOME)}; dirty = true; },
+    angle: () => [O.theta, O.phi]
   };
 }

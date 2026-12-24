@@ -2,7 +2,7 @@
 import fs from 'fs'; import {buildSync} from 'esbuild'; import subset from 'subset-font';
 fs.mkdirSync('site', {recursive: true});
 const W = 'node_modules/@tabler/icons-webfont/dist/', css = fs.readFileSync(W + 'tabler-icons.min.css', 'utf8');
-const used = new Set(['circle-check', 'alert-triangle', 'cake', 'clock', 'map-pin', 'phone', 'gift', 'heart', 'arrow-left', 'coffee', 'cookie']);   // часть иконок рисуется скриптом и на 3D-здании
+const used = new Set(['circle-check', 'alert-triangle', 'cake', 'clock', 'map-pin', 'phone', 'gift', 'heart', 'arrow-left', 'coffee', 'cookie', 'check']);   // часть иконок рисуется скриптом и на 3D-здании
 const h = fs.readFileSync('src/index.html', 'utf8').replace(/\{\{([\w-]+)\}\}/g, (_, n) => (used.add(n), `<i class="ti ti-${n}" aria-hidden="true"></i>`));
 const code = Object.fromEntries([...used].map(n => { const m = css.match(new RegExp(`\\.ti-${n}:before\\{content:"\\\\([0-9a-f]+)"`)); if (!m) throw new Error('нет иконки ' + n); return [n, m[1]]; }));
 // из шрифта Tabler Icons берём только нужные значки
