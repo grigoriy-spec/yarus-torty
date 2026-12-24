@@ -4,3 +4,6 @@ src/generated.js
 .env*
 .netlify
 .agents
+blender/out/*.glb
+*.blend1
+__pycache__

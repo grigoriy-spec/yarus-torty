@@ -214,9 +214,10 @@ $('shop').addEventListener('keydown', e => { const m = {ArrowLeft: [-.35, 0], Ar
 
 // ---------- запуск ----------
 draw(); pattern();
-try { cake = createCake($('view'), () => {}); cake.build(s); document.fonts?.load('600 20px Commissioner', 'Аня').then(() => cake.build(s)).catch(() => {}); }
-catch (e) { console.error(e); $('fail').hidden = false; document.querySelector('.look').hidden = true; }
-$('wait').hidden = true; route();
+try { cake = createCake($('view'), () => {}); cake.build(s); cake.ready.catch(noCake).finally(() => { $('wait').hidden = true; }); document.fonts?.load('600 20px Commissioner', 'Аня').then(() => cake.build(s)).catch(() => {}); }
+catch (e) { noCake(e); }
+function noCake(e) { console.error(e); $('fail').hidden = false; $('wait').hidden = true; document.querySelector('.look').hidden = true; }
+route();
 let tm; addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(pattern, 120); }); document.fonts?.ready.then(pattern);
 window.yarus = {cake, get shop() { return shop; }, get state() { return s; }};
 setInterval(draw, 60000); // срок готовности считается от текущего времени
